@@ -54,13 +54,13 @@ UR_MAP = {
 }
 
 CAP_NOMBRES = {
-    '1000': 'Servicios Personales',
-    '2000': 'Materiales y Suministros',
-    '3000': 'Servicios Generales',
-    '4000': 'Transferencias, Asignaciones, Subsidios y Otras Ayudas',
-    '5000': 'Bienes Muebles, Inmuebles e Intangibles',
-    '6000': 'Inversión Pública',
-    '7000': 'Inversiones Financieras y Otras Provisiones',
+    1000: 'Servicios Personales',
+    2000: 'Materiales y Suministros',
+    3000: 'Servicios Generales',
+    4000: 'Transferencias, Asignaciones, Subsidios y Otras Ayudas',
+    5000: 'Bienes Muebles, Inmuebles e Intangibles',
+    6000: 'Inversión Pública',
+    7000: 'Inversiones Financieras y Otras Provisiones',
 }
 
 PP_NOMBRES = {
@@ -282,18 +282,27 @@ def seleccionar(grp, disp_min, capitulo_min, capitulo_max, lista_manual):
 
 
 def resumen_general(caps_sel):
-    """Tabla UR+PP con MOD/EJE/DISP/PCT, para vista previa antes de descargar."""
+    """Tabla UR+PP+Capítulo con MOD/EJE/DISP/PCT, para vista previa antes de descargar.
+
+    Se ordena por el disponible total de cada UR+PP (descendente) y, dentro de
+    cada combinación, por capítulo.
+    """
+    cols = ['UR', 'UR_Nombre', 'PP', 'PP_Nombre', 'CAPITULO', 'CAP_Nombre',
+            'MOD_MDP', 'EJE_MDP', 'DISP_MDP', 'PCT']
     if caps_sel.empty:
-        return pd.DataFrame(columns=['UR', 'UR_Nombre', 'PP', 'PP_Nombre', 'MOD_MDP', 'EJE_MDP', 'DISP_MDP', 'PCT'])
-    resumen = caps_sel.groupby(['UR2', 'PP'], as_index=False).agg(
+        return pd.DataFrame(columns=cols)
+    resumen = caps_sel.groupby(['UR2', 'PP', 'CAPITULO'], as_index=False).agg(
         MOD=('MOD', 'sum'), EJE=('EJE', 'sum'), DISP=('DISP', 'sum'))
     resumen['PCT'] = resumen.apply(lambda r: (r['DISP'] / r['MOD'] * 100) if r['MOD'] else 0, axis=1)
     resumen['UR_Nombre'] = resumen['UR2'].apply(lambda u: UR_NOMBRES.get(u, str(u)))
     resumen['PP_Nombre'] = resumen['PP'].apply(lambda p: PP_NOMBRES.get(p, p))
+    resumen['CAPITULO'] = resumen['CAPITULO'].astype(int)
+    resumen['CAP_Nombre'] = resumen['CAPITULO'].apply(lambda c: CAP_NOMBRES.get(c, str(c)))
+    resumen['_DISP_COMBO'] = resumen.groupby(['UR2', 'PP'])['DISP'].transform('sum')
+    resumen = resumen.sort_values(['_DISP_COMBO', 'UR2', 'PP', 'CAPITULO'],
+                                  ascending=[False, True, True, True])
     resumen = resumen.rename(columns={'UR2': 'UR', 'MOD': 'MOD_MDP', 'EJE': 'EJE_MDP', 'DISP': 'DISP_MDP'})
-    resumen = resumen[['UR', 'UR_Nombre', 'PP', 'PP_Nombre', 'MOD_MDP', 'EJE_MDP', 'DISP_MDP', 'PCT']]
-    resumen = resumen.sort_values('DISP_MDP', ascending=False).reset_index(drop=True)
-    return resumen
+    return resumen[cols].reset_index(drop=True)
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
