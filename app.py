@@ -121,7 +121,7 @@ resumen = lib.resumen_general(caps_sel)
 # ── Resumen general ────────────────────────────────────────────────────────────
 st.subheader("Resumen general")
 
-n_combos = len(resumen)
+n_combos = len(resumen[["UR", "PP"]].drop_duplicates())
 total_mod = resumen["MOD_MDP"].sum()
 total_disp = resumen["DISP_MDP"].sum()
 
@@ -137,6 +137,7 @@ resumen_fmt["DISP_MDP"] = resumen_fmt["DISP_MDP"].round(1)
 resumen_fmt["PCT"] = resumen_fmt["PCT"].round(1)
 resumen_fmt = resumen_fmt.rename(columns={
     "UR": "UR", "UR_Nombre": "Unidad Responsable", "PP": "Pp", "PP_Nombre": "Programa presupuestario",
+    "CAPITULO": "Capítulo", "CAP_Nombre": "Denominación del capítulo",
     "MOD_MDP": "Modificado (MDP)", "EJE_MDP": "Ejercido (MDP)", "DISP_MDP": "Disponible (MDP)", "PCT": "% disp/mod",
 })
 
@@ -145,23 +146,13 @@ st.dataframe(
     use_container_width=True,
     hide_index=True,
     column_config={
+        "Capítulo": st.column_config.NumberColumn(format="%d"),
         "% disp/mod": st.column_config.NumberColumn(format="%.1f%%"),
         "Modificado (MDP)": st.column_config.NumberColumn(format="%.1f"),
         "Ejercido (MDP)": st.column_config.NumberColumn(format="%.1f"),
         "Disponible (MDP)": st.column_config.NumberColumn(format="%.1f"),
     },
 )
-
-# Detalle por capítulo, opcional
-with st.expander("Ver detalle por capítulo"):
-    detalle = caps_sel.copy()
-    detalle["UR_Nombre"] = detalle["UR2"].apply(lambda u: lib.UR_NOMBRES.get(u, str(u)))
-    detalle["PP_Nombre"] = detalle["PP"].apply(lambda p: lib.PP_NOMBRES.get(p, p))
-    detalle["CAP_Nombre"] = detalle["CAPITULO"].apply(lambda c: lib.CAP_NOMBRES.get(c, str(c)))
-    detalle["PCT"] = detalle.apply(lambda r: (r["DISP"] / r["MOD"] * 100) if r["MOD"] else 0, axis=1)
-    detalle = detalle[["UR2", "UR_Nombre", "PP", "PP_Nombre", "CAPITULO", "CAP_Nombre", "MOD", "EJE", "DISP", "PCT"]]
-    detalle = detalle.sort_values(["PP", "UR2", "CAPITULO"]).round(1)
-    st.dataframe(detalle, use_container_width=True, hide_index=True)
 
 # ── Descarga ──────────────────────────────────────────────────────────────────
 st.subheader("Descargar")
