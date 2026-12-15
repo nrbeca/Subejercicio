@@ -154,6 +154,42 @@ st.dataframe(
     },
 )
 
+# ── Disponible por programa ───────────────────────────────────────────────────
+st.subheader("Disponible por programa presupuestario")
+st.caption("Suma de todas las UR y capítulos seleccionados de cada Pp, ordenado de mayor a menor disponible.")
+
+por_pp = lib.resumen_por_programa(caps_sel)
+total_row = pd.DataFrame([{
+    "PP": "TOTAL", "PP_Nombre": "", "URs": "",
+    "ORI_MDP": por_pp["ORI_MDP"].sum(), "MOD_MDP": por_pp["MOD_MDP"].sum(),
+    "EJE_MDP": por_pp["EJE_MDP"].sum(), "DISP_MDP": por_pp["DISP_MDP"].sum(),
+}])
+tm = total_row.at[0, "MOD_MDP"]
+total_row["PCT_DISP"] = total_row["DISP_MDP"] / tm * 100 if tm else 0
+total_row["PCT_EJE"] = total_row["EJE_MDP"] / tm * 100 if tm else 0
+por_pp_fmt = pd.concat([por_pp, total_row], ignore_index=True)
+for c in ["ORI_MDP", "MOD_MDP", "EJE_MDP", "DISP_MDP", "PCT_DISP", "PCT_EJE"]:
+    por_pp_fmt[c] = por_pp_fmt[c].astype(float).round(1)
+por_pp_fmt = por_pp_fmt.rename(columns={
+    "PP": "Pp", "PP_Nombre": "Programa presupuestario", "URs": "UR",
+    "ORI_MDP": "Aprobado (MDP)", "MOD_MDP": "Modificado (MDP)", "EJE_MDP": "Ejercido (MDP)",
+    "DISP_MDP": "Disponible (MDP)", "PCT_DISP": "% disp/mod", "PCT_EJE": "% eje/mod",
+})
+
+st.dataframe(
+    por_pp_fmt,
+    use_container_width=True,
+    hide_index=True,
+    column_config={
+        "Aprobado (MDP)": st.column_config.NumberColumn(format="%.1f"),
+        "Modificado (MDP)": st.column_config.NumberColumn(format="%.1f"),
+        "Ejercido (MDP)": st.column_config.NumberColumn(format="%.1f"),
+        "Disponible (MDP)": st.column_config.NumberColumn(format="%.1f"),
+        "% disp/mod": st.column_config.NumberColumn(format="%.1f%%"),
+        "% eje/mod": st.column_config.NumberColumn(format="%.1f%%"),
+    },
+)
+
 # ── Descarga ──────────────────────────────────────────────────────────────────
 st.subheader("Descargar")
 
