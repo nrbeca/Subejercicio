@@ -305,6 +305,26 @@ def resumen_general(caps_sel):
     return resumen[cols].reset_index(drop=True)
 
 
+def resumen_por_programa(caps_sel):
+    """Tabla por Programa presupuestario (sumando todas sus UR y capítulos
+    seleccionados) con Aprobado, Modificado, Ejercido, Disponible y
+    porcentajes, ordenada por disponible de mayor a menor.
+    """
+    cols = ['PP', 'PP_Nombre', 'URs', 'ORI_MDP', 'MOD_MDP', 'EJE_MDP',
+            'DISP_MDP', 'PCT_DISP', 'PCT_EJE']
+    if caps_sel.empty:
+        return pd.DataFrame(columns=cols)
+    res = caps_sel.groupby('PP', as_index=False).agg(
+        ORI=('ORI', 'sum'), MOD=('MOD', 'sum'), EJE=('EJE', 'sum'), DISP=('DISP', 'sum'),
+        URs=('UR2', lambda s: ', '.join(sorted(set(map(str, s))))))
+    res['PCT_DISP'] = res.apply(lambda r: (r['DISP'] / r['MOD'] * 100) if r['MOD'] else 0, axis=1)
+    res['PCT_EJE'] = res.apply(lambda r: (r['EJE'] / r['MOD'] * 100) if r['MOD'] else 0, axis=1)
+    res['PP_Nombre'] = res['PP'].apply(lambda p: PP_NOMBRES.get(p, p))
+    res = res.sort_values(['DISP', 'PP'], ascending=[False, True])
+    res = res.rename(columns={'ORI': 'ORI_MDP', 'MOD': 'MOD_MDP', 'EJE': 'EJE_MDP', 'DISP': 'DISP_MDP'})
+    return res[cols].reset_index(drop=True)
+
+
 # ═══════════════════════════════════════════════════════════════════════════════
 # ESTILOS
 # ═══════════════════════════════════════════════════════════════════════════════
