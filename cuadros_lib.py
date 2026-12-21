@@ -9,6 +9,7 @@ import re
 import datetime
 import calendar
 import io
+import textwrap
 
 import pandas as pd
 from openpyxl import Workbook
@@ -478,14 +479,117 @@ def generar_hoja(wb, ur, pp, caps_df, anio, periodo_label, fecha_corte_str, fech
     return sname
 
 
+def generar_hoja_resumen(wb, caps_sel, anio, periodo_label, fecha_corte_str, fecha_rep_str):
+    """Hoja resumen 'Subejercicio x PP': un renglón por cada Programa
+    presupuestario seleccionado, con el subtotal del Ramo 08 y el total.
+
+    Cada Pp suma las mismas UR y capítulos que aparecen en las hojas
+    individuales, ordenado de mayor a menor disponible.
+    """
+    por_pp = resumen_por_programa(caps_sel)
+    ws = wb.create_sheet(title=f'Subejercicio x PP {anio}')
+    ws.sheet_view.showGridLines = False
+
+    for ltr, w in [('A', 0.86), ('B', 1.71), ('C', 3.71), ('D', 6.71), ('E', 45.71),
+                    ('F', 13.71), ('G', 13.71), ('H', 13.71), ('I', 1.71), ('J', 13.71),
+                    ('K', 13.71), ('L', 65.71), ('M', 0.86), ('N', 11.43)]:
+        ws.column_dimensions[ltr].width = w
+    ws.row_dimensions[1].height = 19.5
+    ws.row_dimensions[4].height = 15.75
+
+    # Títulos
+    _c(ws, 1, 2, 'Gasto programable DGAPSG"B"', bold=True, size=11)
+    _c(ws, 2, 2, f'Avance del gasto ejercido por Programa Presupuestario al {fecha_corte_str} (Principales subejercicios)',
+       bold=True)
+    _c(ws, 3, 2, 'Millones de pesos')
+
+    # Encabezado (los bordes van en todas las celdas, también en las combinadas)
+    for col in range(2, 13):
+        _c(ws, 5, col, bd=_bd(t='medium', b='thin' if col in (6, 7, 8, 10, 11) else None))
+        _c(ws, 9, col, bd=_bd(b='medium'))
+    for col in (6, 7, 8):
+        _c(ws, 6, col, bd=_bd(t='thin', b='thin'))
+    for col in (10, 11):
+        _c(ws, 6, col, bd=_bd(b='thin'))
+    for r, col, txt in [(5, 2, 'Ramo / PP'), (5, 6, anio), (5, 10, 'Disponible al periodo'),
+                        (5, 12, 'Comentarios'), (6, 6, periodo_label), (7, 6, 'Aprobado'),
+                        (7, 7, 'Modificado'), (7, 8, 'Ejercido'), (7, 10, 'Absoluto'), (7, 11, '%')]:
+        _c(ws, r, col, txt, bold=True, h='center', v='center')
+    for col, txt in [(6, 'a'), (7, 'b'), (8, 'c'), (10, 'd = b - c'), (11, 'e = d / b')]:
+        _c(ws, 9, col, txt, h='center', v='center')
+    for r1, c1, r2, c2 in [(5, 2, 9, 5), (5, 6, 5, 8), (5, 10, 6, 11), (5, 12, 9, 12), (6, 6, 6, 8),
+                           (7, 6, 8, 6), (7, 7, 8, 7), (7, 8, 8, 8), (7, 10, 8, 10), (7, 11, 8, 11)]:
+        _mg(ws, r1, c1, r2, c2)
+
+    R_TOTAL, R_RAMO, R_PP1 = 11, 13, 14
+    R_PPN = R_PP1 + len(por_pp) - 1
+
+    def _disponible(r, **kw):
+        _c(ws, r, 10, f'=+G{r}-H{r}', h='right', **kw)
+        _c(ws, r, 11, f'=+IF(G{r}=0,"n.a.",IF(ABS((J{r}/G{r})*100)>500,"-o-",((J{r}/G{r})*100)))',
+           h='right', **kw)
+
+    # Total
+    est = dict(bold=True, size=9, color='FFFFFFFF', fill=BURGUNDY, nf=NF.replace('[Red]', '[White]'))
+    for col in range(2, 13):
+        _c(ws, R_TOTAL, col, **est)
+    _c(ws, R_TOTAL, 2, 'Total Ramos Administrativos', **est)
+    for col, let in [(6, 'F'), (7, 'G'), (8, 'H')]:
+        _c(ws, R_TOTAL, col, f'=SUBTOTAL(9,{let}{R_RAMO}:{let}{R_PPN})', h='right', **est)
+    _disponible(R_TOTAL, **est)
+
+    # Ramo 08
+    borde_ramo = Border(bottom=Side(style='medium', color='FFD4C19C'))
+    est = dict(bold=True, size=8, fill=CREAM, bd=borde_ramo, nf=NF)
+    for col in range(3, 13):
+        _c(ws, R_RAMO, col, **est)
+    _c(ws, R_RAMO, 3, '08', h='center', **est)
+    _c(ws, R_RAMO, 4, 'Agricultura y\xa0Desarrollo Rural', **est)
+    for col, let in [(6, 'F'), (7, 'G'), (8, 'H')]:
+        _c(ws, R_RAMO, col, f'=SUBTOTAL(9,{let}{R_PP1}:{let}{R_PPN})', h='right', **est)
+    _disponible(R_RAMO, **est)
+
+    # Programas
+    est = dict(size=9, bd=_bd(t='hair', b='hair'))
+    for i, row in por_pp.iterrows():
+        r = R_PP1 + i
+        nombre = row['PP_Nombre']
+        renglones = len(textwrap.wrap(nombre, 52)) or 1
+        ws.row_dimensions[r].height = max(17.25, 12.5 * renglones)
+        _c(ws, r, 4, row['PP'], h='center', wrap=True, **est)
+        _c(ws, r, 5, nombre, wrap=True, **est)
+        for col, campo in [(6, 'ORI_MDP'), (7, 'MOD_MDP'), (8, 'EJE_MDP')]:
+            _c(ws, r, col, round(float(row[campo]), 6), h='right', nf=NF, **est)
+        _c(ws, r, 9, **est)
+        _disponible(r, nf=NF, **est)
+        _c(ws, r, 12, h='justify', wrap=True, nf='@', **est)
+
+    # Cierre
+    for col in range(2, 13):
+        _c(ws, R_PPN + 2, col, bd=_bd(b='medium'))
+    _c(ws, R_PPN + 3, 12, fecha_rep_str, size=9, h='right')
+
+    # Impresión
+    ws.print_area = f'A1:M{R_PPN + 4}'
+    ws.print_title_rows = '1:11'
+    ws.page_setup.orientation = 'landscape'
+    ws.page_setup.scale = 60
+    ws.print_options.horizontalCentered = True
+    ws.page_margins.left = ws.page_margins.right = 0
+    ws.page_margins.top, ws.page_margins.bottom = 0.59, 0.2
+    return ws.title
+
+
 def generar_workbook(caps_sel, anio, periodo_label, fecha_corte_str, fecha_rep_str):
-    """Genera el workbook completo (una hoja por UR+PP) y regresa bytes (.xlsx)."""
+    """Genera el workbook completo (resumen por Pp al inicio y después una
+    hoja por UR+PP) y regresa bytes (.xlsx) y el número de hojas."""
     combos = sorted(
         caps_sel[['UR2', 'PP']].drop_duplicates().values.tolist(),
         key=lambda x: (x[1], str(x[0]))
     )
     wb = Workbook()
     wb.remove(wb.active)
+    generar_hoja_resumen(wb, caps_sel, anio, periodo_label, fecha_corte_str, fecha_rep_str)
     for ur, pp in combos:
         subset = caps_sel[(caps_sel['UR2'] == ur) & (caps_sel['PP'] == pp)]
         if subset.empty:
